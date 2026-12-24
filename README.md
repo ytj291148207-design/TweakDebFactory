@@ -2,7 +2,10 @@
 
 丢一个源码 zip，云端吐两个越狱插件 deb：**rootless** + **roothide**（arm64 + arm64e，LLVM 24，arm64e PAC 正常）。
 
-🌐 网站：**https://ytj291148207-design.github.io/TweakDebFactory/**
+🌐 网站（立即可用）：**https://htmlpreview.github.io/?https://github.com/ytj291148207-design/TweakDebFactory/blob/main/docs/index.html**
+
+🌐 网站（开启 GitHub Pages 后更顺眼）：https://ytj291148207-design.github.io/TweakDebFactory/
+> 开启方法：仓库 Settings → Pages → Branch 选 `main`、目录选 `/docs` → Save。
 
 产物下载页：https://github.com/ytj291148207-design/TweakDebFactory/releases/tag/factory-latest
 
