@@ -107,6 +107,12 @@ jobs:
             curl -fsSL --retry 3 https://github.com/theos/sdks/releases/download/master-146e41f/iPhoneOS16.5.sdk.tar.xz | tar -xJ -C "$dir/sdks"
             ln -sf "$dir/toolchain/linux/iphone/bin/ldid" "$dir/bin/ldid"
           done
+          SDKR="$GITHUB_WORKSPACE/theos-rootless/sdks/iPhoneOS16.5.sdk"
+          for arch in arm64 arm64e; do
+            /usr/lib/llvm-24/bin/clang -target "$arch-apple-ios15.0" -isysroot "$SDKR" -O2 \
+              -c "$GITHUB_WORKSPACE/tools/rt/os_version_check.c" -o "$GITHUB_WORKSPACE/tools/rt/ovc_${arch}.o"
+          done
+          ls -la "$GITHUB_WORKSPACE/tools/rt"
           echo "✅ toolchain ready"
 
       - name: Build rootless .deb
