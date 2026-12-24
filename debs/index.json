@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-24 11:13 UTC",
+  "updated": "2026-12-24 11:18 UTC",
   "packages": {
     "com.ntonia.fadetorch": {
       "package": "com.ntonia.fadetorch",
@@ -11,6 +11,17 @@
       "version": "1.7.1",
       "updated": "2026-12-24 11:13 UTC",
       "run": 8
+    },
+    "com.netskao.perfectgrabber": {
+      "package": "com.netskao.perfectgrabber",
+      "files": {
+        "roothide": "https://github.com/ytj291148207-design/TweakDebFactory/releases/download/factory-latest/com.netskao.perfectgrabber-1.1-76-roothide.deb",
+        "rootless": "https://github.com/ytj291148207-design/TweakDebFactory/releases/download/factory-latest/com.netskao.perfectgrabber-1.1-76-rootless.deb"
+      },
+      "name": "Ntonia-PreferenceLoader",
+      "version": "1.1-76",
+      "updated": "2026-12-24 11:18 UTC",
+      "run": 10
     }
   }
 }
