@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Deb 工厂 · 丢源码，出 deb</title>
+<style>
+  :root{
+    --bg:#0b0d14; --card:#151a26; --card2:#1d2434; --line:rgba(255,255,255,.08);
+    --txt:#eef1f8; --sub:#8d97ad; --acc:#6c8cff; --acc2:#35d6c5; --ok:#3ddc84; --err:#ff5d6c; --warn:#ffcc66;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--txt);-webkit-text-size-adjust:100%}
+  body{min-height:100vh;background:
+    radial-gradient(900px 500px at 15% -10%,rgba(108,140,255,.25),transparent 60%),
+    radial-gradient(800px 500px at 110% 10%,rgba(53,214,197,.18),transparent 55%),
+    var(--bg);}
+  .wrap{max-width:760px;margin:0 auto;padding:28px 18px 64px}
+  header{display:flex;align-items:center;gap:14px;margin-bottom:6px}
+  .logo{width:48px;height:48px;border-radius:14px;background:linear-gradient(135deg,#6c8cff,#35d6c5);display:grid;place-items:center;font-size:26px;box-shadow:0 8px 30px rgba(108,140,255,.35)}
+  h1{font-size:24px;margin:0;letter-spacing:.3px}
+  .tagline{color:var(--sub);font-size:14px;margin:2px 0 22px}
+  .card{background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,.01)),var(--card);border:1px solid var(--line);border-radius:22px;padding:18px;margin-bottom:16px}
+  .card h2{font-size:15px;margin:0 0 12px;color:var(--sub);font-weight:600;letter-spacing:.4px}
+  .drop{border:2px dashed rgba(108,140,255,.45);border-radius:18px;padding:30px 16px;text-align:center;cursor:pointer;transition:.18s;background:rgba(108,140,255,.06)}
+  .drop:hover,.drop.over{border-color:var(--acc);background:rgba(108,140,255,.14);transform:translateY(-1px)}
+  .drop .big{font-size:34px;line-height:1}
+  .drop p{margin:10px 0 2px;font-size:16px;font-weight:600}
+  .drop small{color:var(--sub);font-size:12px}
+  input[type=text],input[type=password]{width:100%;padding:13px 14px;border-radius:14px;border:1px solid var(--line);background:#0e131e;color:var(--txt);font-size:15px;outline:none}
+  input:focus{border-color:var(--acc)}
+  label.f{display:block;font-size:13px;color:var(--sub);margin:10px 0 6px}
+  button{border:0;border-radius:14px;padding:13px 18px;font-size:15px;font-weight:650;cursor:pointer;color:#fff;background:linear-gradient(135deg,#6c8cff,#4f6df5);transition:.15s}
+  button:active{transform:scale(.98)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  button.ghost{background:var(--card2);color:var(--txt);border:1px solid var(--line)}
+  .row{display:flex;gap:10px;flex-wrap:wrap}
+  .row>*{flex:1}
+  #status{font-size:14px;line-height:1.55;white-space:pre-wrap;color:var(--sub);margin-top:12px}
+  #status b{color:var(--txt)}
+  .spin{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,.2);border-top-color:var(--acc);border-radius:50%;animation:sp 1s linear infinite;vertical-align:-2px;margin-right:6px}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .pkg{background:var(--card2);border:1px solid var(--line);border-radius:18px;padding:14px;margin-top:12px}
+  .pkg .t{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+  .pkg .n{font-weight:700;font-size:16px}
+  .pkg .v{color:var(--sub);font-size:13px}
+  .pkg .id{color:var(--sub);font-size:11px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;width:100%}
+  .dl{display:flex;gap:10px;margin-top:12px}
+  .dl a{flex:1;text-align:center;text-decoration:none;padding:12px 8px;border-radius:13px;font-weight:650;font-size:14px;color:#fff}
+  .dl a.rl{background:linear-gradient(135deg,#2bb8a8,#35d6c5)}
+  .dl a.rh{background:linear-gradient(135deg,#7a5cff,#b06cff)}
+  .muted{color:var(--sub);font-size:12px}
+  a.link{color:var(--acc);text-decoration:none}
+  .badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;background:rgba(61,220,132,.15);color:var(--ok)}
+  footer{color:var(--sub);font-size:12px;text-align:center;margin-top:26px;line-height:1.7}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">📦</div>
+    <div>
+      <h1>Deb 工厂</h1>
+      <div class="tagline">丢一个源码 zip，吐 rootless + roothide 两个越狱插件 deb</div>
+    </div>
+  </header>
+
+  <div class="card">
+    <h2>1 · GitHub 令牌</h2>
+    <input id="token" type="password" placeholder="github_pat_… 或 ghp_…" autocomplete="off">
+    <label class="f">只需要这个仓库的 <b>Contents: Read and write</b>（顺便给 Actions 触发）。令牌只存在这台手机的浏览器里，不会上传到别处。</label>
+    <div class="row" style="margin-top:10px">
+      <button class="ghost" id="saveToken">保存令牌</button>
+      <button class="ghost" id="clearToken">清除</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>2 · 丢源码</h2>
+    <div class="drop" id="drop">
+      <div class="big">📥</div>
+      <p>点这里选 zip / 把 zip 拖进来</p>
+      <small>zip 里要有 Theos 工程（control + Makefile），随便套几层文件夹都行</small>
+      <input type="file" id="file" accept=".zip,application/zip" hidden>
+    </div>
+    <label class="f">或者：源码 zip 直链 / GitHub 仓库地址</label>
+    <div class="row">
+      <input id="url" type="text" placeholder="https://example.com/tweak.zip 或 https://github.com/you/tweak">
+      <button id="goUrl" style="flex:0 0 auto">远程编译</button>
+    </div>
+    <label class="f">打包类型</label>
+    <div class="row">
+      <button class="ghost scheme" data-s="both">两个都要（默认）</button>
+      <button class="ghost scheme" data-s="rootless">只要 rootless</button>
+      <button class="ghost scheme" data-s="roothide">只要 roothide</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>3 · 进度</h2>
+    <div id="status">还没开始。先填令牌，再丢源码。</div>
+    <div id="result"></div>
+  </div>
+
+  <div class="card">
+    <h2>最近产物</h2>
+    <div id="recent"><span class="muted">加载中…</span></div>
+  </div>
+
+  <footer>
+    编译在 GitHub Actions 云端完成（Theos + LLVM 24，arm64 + arm64e，带 PAC）。<br>
+    产物在 <a class="link" id="relLink" target="_blank">factory-latest 发布页</a> · 索引 <a class="link" id="idxLink" target="_blank">debs/index.json</a>
+  </footer>
+</div>
+
+<script>
+const OWNER = "ytj291148207-design";
+const REPO  = "TweakDebFactory";
+const WF    = "build-deb.yml";
+const RAW   = `https://raw.githubusercontent.com/${OWNER}/${REPO}/main`;
+const API   = (p, o={}) => fetch(`https://api.github.com${p}`, o);
+
+const $ = id => document.getElementById(id);
+const tok = () => localStorage.getItem("df_token") || "";
+const setStatus = (html) => { $("status").innerHTML = html; };
+
+document.getElementById("relLink").href = `https://github.com/${OWNER}/${REPO}/releases/tag/factory-latest`;
+document.getElementById("idxLink").href = `${RAW}/debs/index.json`;
+
+let scheme = "both";
+document.querySelectorAll(".scheme").forEach(b => b.onclick = () => {
+  scheme = b.dataset.s;
+  document.querySelectorAll(".scheme").forEach(x => x.classList.toggle("ghost", x !== b));
+  document.querySelectorAll(".scheme").forEach(x => x.style.borderColor = x === b ? "var(--acc)" : "");
+});
+
+if (tok()) $("token").value = tok();
+$("saveToken").onclick = () => { localStorage.setItem("df_token", $("token").value.trim()); setStatus("令牌已保存 ✅"); };
+$("clearToken").onclick = () => { localStorage.removeItem("df_token"); $("token").value = ""; setStatus("令牌已清除"); };
+
+// ---------- drop zone ----------
+const drop = $("drop"), fileInput = $("file");
+drop.onclick = () => fileInput.click();
+drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]); };
+fileInput.onchange = () => { if (fileInput.files[0]) handleFile(fileInput.files[0]); };
+
+$("goUrl").onclick = () => {
+  const url = $("url").value.trim();
+  if (!url) return setStatus("先填一个 zip 直链或仓库地址");
+  if (!tok()) return setStatus("先去上面填 GitHub 令牌");
+  runRemote(url);
+};
+
+async function handleFile(file) {
+  if (!tok()) return setStatus("先去上面填 GitHub 令牌");
+  if (!file.name.endsWith(".zip")) return setStatus("要 zip 文件哦");
+  const b64 = await toBase64(file);
+  const name = `drop/${Date.now()}-${file.name.replace(/[^\w.\-\u4e00-\u9fa5]/g, "_")}`;
+  setStatus(`<span class="spin"></span>上传源码 <b>${file.name}</b>（${(file.size/1024).toFixed(0)} KB）…`);
+  let r = await API(`/repos/${OWNER}/${REPO}/contents/${encodeURI(name)}`, {
+    method: "PUT",
+    headers: {Authorization: `token ${tok()}`, Accept: "application/vnd.github+json"},
+    body: JSON.stringify({message: `drop: ${file.name}`, content: b64})
+  });
+  if (!r.ok) return setStatus(`❌ 上传失败：${(await r.json()).message || r.status}`);
+  await dispatch({drop_path: name});
+}
+
+async function runRemote(url) {
+  await dispatch({source_url: url});
+}
+
+async function dispatch(inputs) {
+  inputs.scheme = scheme;
+  const t0 = Date.now();
+  setStatus(`<span class="spin"></span>触发编译…`);
+  let r = await API(`/repos/${OWNER}/${REPO}/actions/workflows/${WF}/dispatches`, {
+    method: "POST",
+    headers: {Authorization: `token ${tok()}`, Accept: "application/vnd.github+json"},
+    body: JSON.stringify({ref: "main", inputs})
+  });
+  if (!r.ok) return setStatus(`❌ 触发失败：${(await r.json()).message || r.status}`);
+  poll(t0);
+}
+
+async function poll(t0) {
+  for (let i = 0; i < 240; i++) {
+    await sleep(5000);
+    const r = await API(`/repos/${OWNER}/${REPO}/actions/runs?event=workflow_dispatch&per_page=10`, {
+      headers: {Authorization: `token ${tok()}`, Accept: "application/vnd.github+json"}
+    });
+    if (!r.ok) continue;
+    const runs = (await r.json()).workflow_runs || [];
+    const run = runs.find(x => new Date(x.created_at).getTime() >= t0 - 15000 && x.path.includes(WF));
+    if (!run || run.status !== "completed") {
+      const st = run ? (run.status === "queued" ? "排队中" : "编译中") : "排队中";
+      setStatus(`<span class="spin"></span><b>${st}</b> · <a class="link" target="_blank" href="${run ? run.html_url : `https://github.com/${OWNER}/${REPO}/actions`}">看日志</a>`);
+      continue;
+    }
+    if (run.conclusion !== "success") {
+      setStatus(`❌ 编译失败（${run.conclusion}）· <a class="link" target="_blank" href="${run.html_url}">点我看日志</a>`);
+      return;
+    }
+    setStatus(`✅ 编译成功 · run #${run.run_number} · <a class="link" target="_blank" href="${run.html_url}">看日志</a>`);
+    await showResult(run.run_number);
+    loadRecent();
+    return;
+  }
+  setStatus("⏱ 等太久了，去 Actions 页面看结果吧");
+}
+
+async function showResult(runNumber) {
+  const r = await fetch(`${RAW}/debs/index.json?t=${Date.now()}`);
+  if (!r.ok) return;
+  const idx = await r.json();
+  const pkgs = Object.values(idx.packages || {}).filter(p => p.run === runNumber);
+  $("result").innerHTML = pkgs.map(pkgCard).join("") || "";
+}
+
+function pkgCard(p) {
+  const f = p.files || {};
+  return `<div class="pkg">
+    <div class="t"><span class="n">${esc(p.name || p.package)}</span><span class="v">v${esc(p.version || "")}</span><span class="badge">可下载</span></div>
+    <div class="id">${esc(p.package)} · ${esc(p.updated || "")}</div>
+    <div class="dl">
+      ${f.rootless ? `<a class="rl" href="${f.rootless}">⬇︎ rootless</a>` : ""}
+      ${f.roothide ? `<a class="rh" href="${f.roothide}">⬇︎ roothide</a>` : ""}
+    </div>
+  </div>`;
+}
+
+async function loadRecent() {
+  try {
+    const r = await fetch(`${RAW}/debs/index.json?t=${Date.now()}`);
+    if (!r.ok) return $("recent").innerHTML = '<span class="muted">还没有产物</span>';
+    const idx = await r.json();
+    const list = Object.values(idx.packages || {}).sort((a, b) => (b.run || 0) - (a.run || 0));
+    $("recent").innerHTML = list.length ? list.map(pkgCard).join("") : '<span class="muted">还没有产物</span>';
+  } catch (e) { $("recent").innerHTML = '<span class="muted">读取失败</span>'; }
+}
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function toBase64(file) {
+  return new Promise((res, rej) => {
+    const fr = new FileReader();
+    fr.onload = () => res(fr.result.split(",")[1]);
+    fr.onerror = rej;
+    fr.readAsDataURL(file);
+  });
+}
+loadRecent();
+</script>
+</body>
+</html>
