@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-24 11:12 UTC",
+  "updated": "2026-12-24 11:13 UTC",
   "packages": {
     "com.ntonia.fadetorch": {
       "package": "com.ntonia.fadetorch",
@@ -9,8 +9,8 @@
       },
       "name": "手电筒调试",
       "version": "1.7.1",
-      "updated": "2026-12-24 11:12 UTC",
-      "run": 7
+      "updated": "2026-12-24 11:13 UTC",
+      "run": 8
     }
   }
 }
