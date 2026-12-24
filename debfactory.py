@@ -14,6 +14,7 @@ import base64
 import json
 import os
 import sys
+import calendar
 import time
 import urllib.error
 import urllib.parse
@@ -93,7 +94,7 @@ def dispatch(inputs):
 def find_run(since_ms, event="workflow_dispatch", head_sha=None):
     st, d = api("GET", f"/repos/{OWNER}/{REPO}/actions/runs?event={event}&per_page=15")
     for r in d.get("workflow_runs", []):
-        ts = time.mktime(time.strptime(r["created_at"], "%Y-%m-%dT%H:%M:%SZ"))
+        ts = calendar.timegm(time.strptime(r["created_at"], "%Y-%m-%dT%H:%M:%SZ"))
         if ts * 1000 < since_ms - 60000 or WF not in r["path"]:
             continue
         if head_sha and r.get("head_sha") != head_sha:
@@ -110,7 +111,7 @@ def wait_run(since_ms, poll=5, timeout=1800, event="workflow_dispatch", head_sha
         if r:
             if r["status"] == "completed":
                 return r
-            if (r["status"], last) != (last, None):
+            if r["status"] != last:
                 print(f"… {r['status']} ({r['html_url']})", flush=True)
             last = r["status"]
         time.sleep(poll)
