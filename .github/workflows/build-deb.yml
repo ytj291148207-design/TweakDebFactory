@@ -192,12 +192,6 @@ jobs:
           done > dist/meta.txt
           cat dist/meta.txt
           python3 "$GITHUB_WORKSPACE/tools/update_index.py"
-          git config user.name "deb-factory[bot]"
-          git config user.email "deb-factory@users.noreply.github.com"
-          git pull --rebase -q https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git main || true
-          git add debs/index.json
-          git diff --cached --quiet || git commit -q -m "debs: update index (run ${GITHUB_RUN_NUMBER})"
-          git push -q https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git HEAD:main
 
       - name: Clean up drop zip
         if: steps.src.outputs.skip != '1' && steps.src.outputs.drop_path != ''
