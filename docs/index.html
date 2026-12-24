@@ -166,16 +166,19 @@ async function handleFile(file) {
     body: JSON.stringify({message: `drop: ${file.name}`, content: b64})
   });
   if (!r.ok) return setStatus(`❌ 上传失败：${(await r.json()).message || r.status}`);
-  await dispatch({drop_path: name});
+  const j = await r.json().catch(() => ({}));
+  setStatus(`<span class="spin"></span>已上传，等待编译启动…`);
+  poll(t0, (j.commit || {}).sha);
 }
 
 async function runRemote(url) {
+  const t0 = Date.now();
   await dispatch({source_url: url});
+  poll(t0);
 }
 
 async function dispatch(inputs) {
   inputs.scheme = scheme;
-  const t0 = Date.now();
   setStatus(`<span class="spin"></span>触发编译…`);
   let r = await API(`/repos/${OWNER}/${REPO}/actions/workflows/${WF}/dispatches`, {
     method: "POST",
@@ -183,18 +186,20 @@ async function dispatch(inputs) {
     body: JSON.stringify({ref: "main", inputs})
   });
   if (!r.ok) return setStatus(`❌ 触发失败：${(await r.json()).message || r.status}`);
-  poll(t0);
 }
 
-async function poll(t0) {
-  for (let i = 0; i < 240; i++) {
+async function poll(t0, headSha) {
+  const event = headSha ? "push" : "workflow_dispatch";
+  for (let i = 0; i < 300; i++) {
     await sleep(5000);
-    const r = await API(`/repos/${OWNER}/${REPO}/actions/runs?event=workflow_dispatch&per_page=10`, {
+    const r = await API(`/repos/${OWNER}/${REPO}/actions/runs?event=${event}&per_page=15`, {
       headers: {Authorization: `token ${tok()}`, Accept: "application/vnd.github+json"}
     });
     if (!r.ok) continue;
     const runs = (await r.json()).workflow_runs || [];
-    const run = runs.find(x => new Date(x.created_at).getTime() >= t0 - 15000 && x.path.includes(WF));
+    const run = headSha
+      ? runs.find(x => x.head_sha === headSha)
+      : runs.find(x => new Date(x.created_at).getTime() >= t0 - 15000 && x.path.includes(WF));
     if (!run || run.status !== "completed") {
       const st = run ? (run.status === "queued" ? "排队中" : "编译中") : "排队中";
       setStatus(`<span class="spin"></span><b>${st}</b> · <a class="link" target="_blank" href="${run ? run.html_url : `https://github.com/${OWNER}/${REPO}/actions`}">看日志</a>`);
