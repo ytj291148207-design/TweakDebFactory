@@ -1,16 +1,4 @@
 {
-  "updated": "2026-12-24 11:07 UTC",
-  "packages": {
-    "com.ntonia.fadetorch": {
-      "package": "com.ntonia.fadetorch",
-      "files": {
-        "roothide": "https://github.com/ytj291148207-design/TweakDebFactory/releases/download/factory-latest/com.ntonia.fadetorch-1.7.1-roothide.deb",
-        "rootless": "https://github.com/ytj291148207-design/TweakDebFactory/releases/download/factory-latest/com.ntonia.fadetorch-1.7.1-rootless.deb"
-      },
-      "name": "手电筒调试",
-      "version": "1.7.1",
-      "updated": "2026-12-24 11:07 UTC",
-      "run": 2
-    }
-  }
+  "updated": "",
+  "packages": {}
 }
