@@ -217,10 +217,19 @@ async function poll(t0, headSha) {
   setStatus("⏱ 等太久了，去 Actions 页面看结果吧");
 }
 
-async function showResult(runNumber) {
+async function getIndex() {
+  try {
+    const r = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/debs/index.json`, {
+      headers: {Authorization: `token ${tok()}`, Accept: "application/vnd.github.raw"}
+    });
+    if (r.ok) return await r.json();
+  } catch (e) {}
   const r = await fetch(`${RAW}/debs/index.json?t=${Date.now()}`);
-  if (!r.ok) return;
-  const idx = await r.json();
+  return r.ok ? r.json() : {packages: {}};
+}
+
+async function showResult(runNumber) {
+  const idx = await getIndex();
   const pkgs = Object.values(idx.packages || {}).filter(p => p.run === runNumber);
   $("result").innerHTML = pkgs.map(pkgCard).join("") || "";
 }
@@ -239,9 +248,7 @@ function pkgCard(p) {
 
 async function loadRecent() {
   try {
-    const r = await fetch(`${RAW}/debs/index.json?t=${Date.now()}`);
-    if (!r.ok) return $("recent").innerHTML = '<span class="muted">还没有产物</span>';
-    const idx = await r.json();
+    const idx = await getIndex();
     const list = Object.values(idx.packages || {}).sort((a, b) => (b.run || 0) - (a.run || 0));
     $("recent").innerHTML = list.length ? list.map(pkgCard).join("") : '<span class="muted">还没有产物</span>';
   } catch (e) { $("recent").innerHTML = '<span class="muted">读取失败</span>'; }
