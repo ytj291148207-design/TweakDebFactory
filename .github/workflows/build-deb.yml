@@ -1,0 +1,228 @@
+name: Build .deb from source
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_url:
+        description: "源码 zip 直链 或 git 仓库地址（留空则用 drop/ 里的 zip）"
+        required: false
+        default: ""
+      scheme:
+        description: "both / rootless / roothide"
+        required: false
+        default: "both"
+      drop_path:
+        description: "内部参数：drop/ 下的源码 zip 路径"
+        required: false
+        default: ""
+  push:
+    paths:
+      - "drop/*.zip"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve source
+        id: src
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p work
+          DROP_PATH=""
+          if [[ "${{ github.event_name }}" == "push" ]]; then
+            ADDED=$(git diff-tree --no-commit-id --name-status -r "${{ github.sha }}" | awk '$1=="A" && $2 ~ /^drop\/.*\.zip$/ {print $2}' | tail -1)
+            if [[ -z "$ADDED" ]]; then
+              echo "没有新增 zip，跳过本次构建"
+              echo "skip=1" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            unzip -q -o "$ADDED" -d work/tree
+            DROP_PATH="$ADDED"
+            echo "📦 使用 drop 中的 $ADDED"
+          else
+            URL="${{ inputs.source_url }}"
+            DROP_PATH="${{ inputs.drop_path }}"
+            if [[ -n "$DROP_PATH" && -f "$DROP_PATH" ]]; then
+              unzip -q -o "$DROP_PATH" -d work/tree
+              echo "📦 使用 drop 中的 $DROP_PATH"
+            elif [[ -n "$URL" ]]; then
+              if [[ "$URL" == *.zip* ]]; then
+                curl -fL --retry 3 "$URL" -o work/source.zip
+                unzip -q -o work/source.zip -d work/tree
+              else
+                git clone -q --depth 1 "$URL" work/tree
+              fi
+              echo "📦 使用 source_url: $URL"
+            else
+              ZIP=$(ls -t drop/*.zip 2>/dev/null | head -1 || true)
+              if [[ -z "$ZIP" ]]; then
+                echo "::error::没有源码：请把 zip 放进 drop/ 或填写 source_url"
+                exit 1
+              fi
+              unzip -q -o "$ZIP" -d work/tree
+              DROP_PATH="$ZIP"
+              echo "📦 使用 drop 中的 $ZIP"
+            fi
+          fi
+          ROOT=$(find work/tree -maxdepth 5 -type f -name control -printf '%h\n' | while read -r d; do if [[ -f "$d/Makefile" ]]; then echo "$d"; break; fi; done | head -1)
+          if [[ -z "$ROOT" ]]; then
+            echo "::error::源码里没找到 Theos 工程（需要同时有 control 和 Makefile）"
+            find work/tree -maxdepth 3 | head -50
+            exit 1
+          fi
+          echo "project=$ROOT" >> "$GITHUB_OUTPUT"
+          echo "drop_path=$DROP_PATH" >> "$GITHUB_OUTPUT"
+          echo "📁 工程目录: $ROOT"
+          echo "----- control -----"
+          cat "$ROOT/control"
+          echo "-------------------"
+
+      - name: Install toolchain (LLVM 24 + Theos rootless/roothide + SDK 16.5)
+        if: steps.src.outputs.skip != '1'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo wget -qO /etc/apt/trusted.gpg.d/llvm-snapshot.asc https://apt.llvm.org/llvm-snapshot.gpg.key
+          echo "deb [signed-by=/etc/apt/trusted.gpg.d/llvm-snapshot.asc] http://apt.llvm.org/noble/ llvm-toolchain-noble main" | sudo tee /etc/apt/sources.list.d/llvm-snapshot.list > /dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang-24 lld-24 build-essential fakeroot rsync curl perl git xz-utils unzip zip libplist-2.0-4 libxml2-utils libtinfo6 > /dev/null
+          /usr/lib/llvm-24/bin/clang --version | head -1
+          test -x /usr/lib/llvm-24/bin/ld64.lld
+          for spec in "theos-rootless|https://github.com/theos/theos.git" "theos-roothide|https://github.com/roothide/theos.git"; do
+            dir="${spec%%|*}"
+            url="${spec##*|}"
+            git clone -q --depth 1 --recursive "$url" "$dir"
+            mkdir -p "$dir/toolchain" "$dir/sdks" "$dir/bin"
+            curl -fsSL --retry 3 https://github.com/L1ghtmann/llvm-project/releases/latest/download/iOSToolchain-x86_64.tar.xz | tar -xJ -C "$dir/toolchain"
+            curl -fsSL --retry 3 https://github.com/theos/sdks/releases/download/master-146e41f/iPhoneOS16.5.sdk.tar.xz | tar -xJ -C "$dir/sdks"
+            ln -sf "$dir/toolchain/linux/iphone/bin/ldid" "$dir/bin/ldid"
+          done
+          echo "✅ toolchain ready"
+
+      - name: Build rootless .deb
+        if: steps.src.outputs.skip != '1' && inputs.scheme != 'roothide'
+        shell: bash
+        env:
+          THEOS: ${{ github.workspace }}/theos-rootless
+        run: |
+          set -euo pipefail
+          cd "${{ steps.src.outputs.project }}"
+          export PATH="$THEOS/bin:$PATH"
+          chmod 0755 "$GITHUB_WORKSPACE/tools/"*.sh
+          chmod 0755 layout/DEBIAN/preinst 2>/dev/null || true
+          rm -rf packages build .theos
+          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless \
+            TARGET_CC="$GITHUB_WORKSPACE/tools/clang-wrap.sh" \
+            TARGET_CXX="$GITHUB_WORKSPACE/tools/clangxx-wrap.sh" \
+            TARGET_LD="$GITHUB_WORKSPACE/tools/ld64-lld-wrapper.sh"
+          DEB=$(find . -name '*.deb' -not -path './.git/*' | head -1)
+          test -n "$DEB"
+          PKG=$(dpkg-deb -f "$DEB" Package)
+          VER=$(dpkg-deb -f "$DEB" Version)
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          OUT="$GITHUB_WORKSPACE/dist/${PKG}-${VER}-rootless.deb"
+          cp "$DEB" "$OUT"
+          echo "OUT=$OUT" >> "$GITHUB_ENV"
+          dpkg-deb -f "$OUT" Package Name Version Architecture
+
+      - name: Build roothide .deb
+        if: steps.src.outputs.skip != '1' && inputs.scheme != 'rootless'
+        shell: bash
+        env:
+          THEOS: ${{ github.workspace }}/theos-roothide
+        run: |
+          set -euo pipefail
+          cd "${{ steps.src.outputs.project }}"
+          export PATH="$THEOS/bin:$PATH"
+          chmod 0755 "$GITHUB_WORKSPACE/tools/"*.sh
+          chmod 0755 layout/DEBIAN/preinst 2>/dev/null || true
+          rm -rf packages build .theos
+          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=roothide \
+            TARGET_CC="$GITHUB_WORKSPACE/tools/clang-wrap.sh" \
+            TARGET_CXX="$GITHUB_WORKSPACE/tools/clangxx-wrap.sh" \
+            TARGET_LD="$GITHUB_WORKSPACE/tools/ld64-lld-wrapper.sh"
+          DEB=$(find . -name '*.deb' -not -path './.git/*' | head -1)
+          test -n "$DEB"
+          PKG=$(dpkg-deb -f "$DEB" Package)
+          VER=$(dpkg-deb -f "$DEB" Version)
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          OUT="$GITHUB_WORKSPACE/dist/${PKG}-${VER}-roothide.deb"
+          cp "$DEB" "$OUT"
+          echo "OUT=$OUT" >> "$GITHUB_ENV"
+          dpkg-deb -f "$OUT" Package Name Version Architecture
+
+      - name: Publish to release (factory-latest)
+        if: steps.src.outputs.skip != '1'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ls -la dist
+          gh release view factory-latest > /dev/null 2>&1 || \
+            gh release create factory-latest --title "最新构建产物" --notes "Deb 工厂自动发布：每个包最新的 rootless / roothide deb。直接点链接下载或用 Sileo 打开。"
+          gh release upload factory-latest dist/*.deb --clobber
+
+      - name: Update debs/index.json
+        if: steps.src.outputs.skip != '1'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for f in dist/*.deb; do
+            PKG=$(dpkg-deb -f "$f" Package)
+            VER=$(dpkg-deb -f "$f" Version)
+            NAME=$(dpkg-deb -f "$f" Name)
+            case "$f" in
+              *-rootless.deb) SCHEME=rootless ;;
+              *) SCHEME=roothide ;;
+            esac
+            echo "${PKG}|${VER}|${NAME}|${SCHEME}|$(basename "$f")"
+          done > dist/meta.txt
+          cat dist/meta.txt
+          python3 "$GITHUB_WORKSPACE/tools/update_index.py"
+          git config user.name "deb-factory[bot]"
+          git config user.email "deb-factory@users.noreply.github.com"
+          git pull --rebase -q https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git main || true
+          git add debs/index.json
+          git diff --cached --quiet || git commit -q -m "debs: update index (run ${GITHUB_RUN_NUMBER})"
+          git push -q https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git HEAD:main
+
+      - name: Clean up drop zip
+        if: steps.src.outputs.skip != '1' && steps.src.outputs.drop_path != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          P="${{ steps.src.outputs.drop_path }}"
+          SHA=$(gh api "repos/${{ github.repository }}/contents/$P" --jq .sha 2>/dev/null || true)
+          if [[ -n "$SHA" ]]; then
+            gh api -X DELETE "repos/${{ github.repository }}/contents/$P" -f message="cleanup drop zip" -f sha="$SHA" > /dev/null || true
+            echo "🧹 已清理 $P"
+          fi
+
+      - name: Summary
+        if: steps.src.outputs.skip != '1'
+        shell: bash
+        run: |
+          {
+            echo "## 构建成功 🎉"
+            echo ""
+            for f in dist/*.deb; do
+              echo "- [$(basename "$f")](https://github.com/${{ github.repository }}/releases/download/factory-latest/$(basename "$f"))"
+            done
+            echo ""
+            echo "索引：[debs/index.json](https://raw.githubusercontent.com/${{ github.repository }}/main/debs/index.json)"
+          } >> "$GITHUB_STEP_SUMMARY"
